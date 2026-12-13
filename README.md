@@ -4,7 +4,7 @@
 
 Tahiti is a free, open-source Xbox Series compatibility layer for Windows that runs **your own copy** of Grand Theft Auto VI. It started as a fork of VODKA 0.6.3 and is about one thing: steady frame rates on an everyday gaming PC, meaning an RTX card with 8 GB and 16 GB of RAM.
 
-[Download 1.0.0](https://github.com/BeNulster/tahiti/releases/latest) · [Website](https://BeNulster.github.io/tahiti/) · [Changelog](CHANGELOG.md) · [Advanced usage](docs/advanced.md)
+[Download 1.0.0](https://github.com/BeNulster/tahiti/releases/latest) · [Changelog](CHANGELOG.md) · [Advanced usage](docs/advanced.md)
 
 > **No game files are included.** This repository and its releases contain no game files, game code, assets, saves or caches. You need your own copy of the Xbox Series title. Tahiti is an independent community project, not affiliated with or endorsed by Rockstar Games, Take-Two Interactive, Microsoft or NVIDIA.
 
