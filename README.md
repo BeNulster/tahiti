@@ -1,8 +1,8 @@
 # Tahiti
 
-**GTA VI on PC, tuned for NVIDIA cards with 8 GB.**
+**GTA VI on PC, for every NVIDIA RTX card with 8 GB of video memory or more.**
 
-Tahiti is a free, open-source Xbox Series compatibility layer for Windows that runs **your own copy** of Grand Theft Auto VI. It started as a fork of VODKA 0.6.3 and is about one thing: steady frame rates on an everyday gaming PC, meaning an RTX card with 8 GB and 16 GB of RAM.
+Tahiti is a free, open-source Xbox Series compatibility layer for Windows that runs **your own copy** of Grand Theft Auto VI. It's a full fork of VODKA 0.6.3, made for every NVIDIA RTX card from 8 GB up, from an 8 GB RTX 3060 Ti or 5060 to a 16 GB RTX 5080 and beyond: steady frame rates, no driver crashes, and long sessions that keep their speed. It's tuned hardest where that's hardest, on 8 GB cards with 16 GB of RAM, so that bigger cards get the same fixes with room to spare.
 
 [Download 1.0.0](https://github.com/BeNulster/tahiti/releases/latest) · [Changelog](CHANGELOG.md) · [Advanced usage](docs/advanced.md)
 
@@ -32,9 +32,11 @@ Measured on a Ryzen 5 8400F (6 cores, 12 threads), GeForce RTX 5060 8 GB and 32 
 
 The frame rate follows how many draws the game issues each frame. In the densest scenes, the limit is the card's front end, which takes thousands of separately prepared draws one at a time, not its shading power. Native 60 holds in cutscenes and lighter areas; frame generation gets you above 60 everywhere.
 
+**On bigger cards:** with 12 GB or more, the memory protection never has to step in. Textures stay at full detail however long you play, and frame generation 4x with DLSS Quality or better has room. Native frames in the heaviest scenes rise with the card's own speed (an RTX 4080, 5070 Ti, 5080 or 5090 pushes far more draws a frame than an RTX 5060), not with its memory.
+
 ## Requirements
 
-- **An NVIDIA GeForce RTX card**, 8 GB recommended. AMD and Intel cards aren't supported (AMD cards often crash in the driver's shader compiler); on AMD, use [LarpCity's AMD build](https://github.com/larpcity/larp/releases).
+- **An NVIDIA GeForce RTX card with at least 8 GB of video memory.** 8 GB is the minimum: cards with 6 GB or less aren't supported, because the game and the layer need more than they have. AMD and Intel cards aren't supported either (AMD cards often crash in the driver's shader compiler); on AMD, use [LarpCity's AMD build](https://github.com/larpcity/larp/releases).
 - Windows 10 or 11, 64-bit, and a CPU with AVX2.
 - 16 GB of RAM.
 - Your own copy of the Xbox Series title.
