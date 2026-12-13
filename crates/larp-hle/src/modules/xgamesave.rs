@@ -17,12 +17,17 @@
 //! shortened) plus a hash of the exact name, so names differing only in
 //! case get different folders. Offline there is no cloud copy, so nothing
 //! ever needs a sync.
+//!
+//! Updates commit on a writer thread of ours, in the order the title
+//! submitted them, so an autosave's disk work (each file flushed, the
+//! provider's folders scanned, the version renamed in) never stalls the
+//! title's thread; the call completes when its version is on disk.
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 use std::ffi::{CString, c_char, c_void};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock, mpsc};
 
 use super::xasync::{self, AsyncBlock, E_INVALIDARG};
 use super::xgameruntime::{
@@ -280,13 +285,36 @@ fn commit(
     }
     let names: Vec<&str> = blobs.iter().map(|(n, _)| *n).collect();
     write(staged.join(MANIFEST), &manifest(name, display, &names))?;
-    std::fs::rename(&staged, dir.join(format!("v{number}")))?;
+    rename_settled(&staged, &dir.join(format!("v{number}")))?;
     Ok(())
 }
 
-/// The containers under a provider's root, by exact name; containers in
-/// the old one-file-per-blob layout are converted first.
-fn containers(root: &Path) -> Vec<(String, PathBuf)> {
+/// Renames `from` to `to`, retrying for a moment while another process (a
+/// virus scanner or the search indexer reading the files just written)
+/// still has one of them open: Windows refuses to rename the folder then,
+/// and the save would fail although nothing is wrong.
+fn rename_settled(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut wait = std::time::Duration::from_millis(5);
+    for _ in 0..8 {
+        match std::fs::rename(from, to) {
+            Err(e) if transient(&e) => std::thread::sleep(wait),
+            done => return done,
+        }
+        wait = (wait * 2).min(std::time::Duration::from_millis(200));
+    }
+    std::fs::rename(from, to)
+}
+
+/// Access denied, a sharing or a lock violation: what another process's
+/// open handle causes, gone once it closes the file.
+fn transient(e: &std::io::Error) -> bool {
+    matches!(e.raw_os_error(), Some(5 | 32 | 33))
+}
+
+/// The containers under a provider's root as their current versions, by
+/// exact name; containers in the old one-file-per-blob layout are
+/// converted first. Each container's folder is read once.
+fn containers(root: &Path) -> Vec<Version> {
     let mut out = Vec::new();
     for entry in std::fs::read_dir(root).into_iter().flatten().flatten() {
         let path = entry.path();
@@ -298,15 +326,16 @@ fn containers(root: &Path) -> Vec<(String, PathBuf)> {
             let _ = std::fs::remove_dir_all(&path);
         } else if file.contains('~') {
             if let Ok(Some(v)) = current(&path) {
-                out.push((v.name, path));
+                out.push(v);
             }
         } else if let Some(name) = decode(&file)
             && let Some(dir) = migrate(root, &name, &path)
+            && let Ok(Some(v)) = current_named(&dir, &name)
         {
-            out.push((name, dir));
+            out.push(v);
         }
     }
-    out.sort();
+    out.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.dir.cmp(&b.dir)));
     out
 }
 
@@ -340,7 +369,6 @@ fn migrate(root: &Path, name: &str, old: &Path) -> Option<PathBuf> {
 fn used_bytes(root: &Path) -> u64 {
     containers(root)
         .iter()
-        .filter_map(|(name, dir)| current_named(dir, name).ok().flatten())
         .map(|v| v.sizes().iter().map(|(_, size)| size).sum::<u64>())
         .sum()
 }
@@ -352,6 +380,7 @@ struct Container {
     name: String,
     dir: PathBuf,
 }
+#[derive(Clone)]
 struct Update {
     name: String,
     dir: PathBuf,
@@ -521,6 +550,21 @@ fn a_bad_newer_version_does_not_displace_the_last_complete_save() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
+#[cfg(test)]
+#[test]
+fn containers_are_listed_once_with_their_sizes() {
+    let unique = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+    let root = std::env::temp_dir().join(format!("larp-containers-{}-{unique}", std::process::id()));
+    for (name, data) in [("slot_b", &b"22"[..]), ("slot_a", &b"1"[..])] {
+        let dir = container_dir(&root, name);
+        commit(&dir, 1, name, "", &[("data", Source::Data(data))]).unwrap();
+    }
+    let names: Vec<String> = containers(&root).into_iter().map(|v| v.name).collect();
+    assert_eq!(names, ["slot_a", "slot_b"]);
+    assert_eq!(used_bytes(&root), 3);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 /// Deletes a container: renamed away (one step), then removed.
 fn delete(root: &Path, name: &str) -> HRESULT {
     let _saves = saves_lock();
@@ -532,7 +576,7 @@ fn delete(root: &Path, name: &str) -> HRESULT {
     }
     let gone = dir.with_extension("gone");
     let _ = std::fs::remove_dir_all(&gone);
-    if let Err(e) = std::fs::rename(&dir, &gone) {
+    if let Err(e) = rename_settled(&dir, &gone) {
         return io_error(&dir, &e);
     }
     let _ = std::fs::remove_dir_all(&gone);
@@ -607,15 +651,14 @@ pub struct BlobInfo {
     pub size: u32,
 }
 
-/// Calls `callback` with the information of each container that passes
-/// `keep` until it returns false; never under our lock (it may call us).
-fn report(root: &Path, keep: impl Fn(&str) -> bool, context: *mut c_void, callback: ContainerCallback) {
+/// Calls `callback` with the information of each container `versions`
+/// finds (run under our lock) until it returns false; never under our
+/// lock (it may call us).
+fn report(versions: impl FnOnce() -> Vec<Version>, context: *mut c_void, callback: ContainerCallback) {
     let infos: Vec<(CString, CString, u32, u64, i64)> = {
         let _saves = saves_lock();
-        containers(root)
+        versions()
             .into_iter()
-            .filter(|(name, _)| keep(name))
-            .filter_map(|(name, dir)| current_named(&dir, &name).ok().flatten())
             .map(|v| {
                 let modified = std::fs::metadata(v.dir.join(MANIFEST))
                     .and_then(|m| m.modified())
@@ -726,7 +769,9 @@ extern "system" fn container_info(
     if !valid_container(&name) {
         return INVALID_CONTAINER_NAME;
     }
-    report(&p.root, |n| n == name, context, callback);
+    // Its own folder only, not every container's: titles ask before each save.
+    let dir = container_dir(&p.root, &name);
+    report(|| current_named(&dir, &name).ok().flatten().into_iter().collect(), context, callback);
     S_OK
 }
 
@@ -739,7 +784,7 @@ extern "system" fn enumerate_containers(
     let (Some(p), Some(callback)) = (get(provider), callback) else {
         return E_INVALIDARG;
     };
-    report(&p.root, |_| true, context, callback);
+    report(|| containers(&p.root), context, callback);
     S_OK
 }
 
@@ -929,9 +974,57 @@ extern "system" fn delete_blob(_: This, update: *mut Update, name: *const c_char
     }
 }
 
+/// An update waiting for the writer, and where its result goes.
+struct Job {
+    update: Update,
+    done: mpsc::Sender<HRESULT>,
+}
+
+/// The save writer: one thread of ours committing updates in the order
+/// they were queued. `None` if it could not start; updates then commit on
+/// the title's thread, as before.
+fn writer() -> Option<&'static mpsc::Sender<Job>> {
+    static WRITER: OnceLock<Option<mpsc::Sender<Job>>> = OnceLock::new();
+    WRITER
+        .get_or_init(|| {
+            let (jobs, queue) = mpsc::channel::<Job>();
+            let spawned = std::thread::Builder::new()
+                .name("game save writer".into())
+                .spawn(move || {
+                    larp_tracy::thread_name("game save: writer");
+                    super::placement::bind_background_ecores(true);
+                    for job in queue {
+                        let _ = job.done.send(job.update.submit());
+                    }
+                });
+            match spawned {
+                Ok(_) => Some(jobs),
+                Err(e) => {
+                    tracing::warn!(%e, "game save: no writer thread, saves commit on the title's thread");
+                    None
+                }
+            }
+        })
+        .as_ref()
+}
+
 extern "system" fn submit_async(_: This, update: *const Update, block: *mut AsyncBlock) -> HRESULT {
-    let hr = get(update).map_or(E_INVALIDARG, Update::submit);
-    xasync::finished(block, (&raw const SUBMIT).cast(), hr)
+    let identity: *const c_void = (&raw const SUBMIT).cast();
+    let Some(update) = get(update) else {
+        return xasync::finished(block, identity, E_INVALIDARG);
+    };
+    // Queued here, on the title's thread, so updates commit in the order
+    // submitted; the copy lets the title close the update meanwhile.
+    let (done, result) = mpsc::channel();
+    let job = Job { update: update.clone(), done };
+    let Some(Ok(())) = writer().map(|w| w.send(job)) else {
+        return xasync::finished(block, identity, update.submit());
+    };
+    xasync::pending_with(block, identity, move || match result.recv() {
+        Ok(hr) if hr >= 0 => Ok(Vec::new()),
+        Ok(hr) => Err(hr),
+        Err(_) => Err(NO_ACCESS),
+    })
 }
 extern "system" fn submit_result(_: This, block: *mut AsyncBlock) -> HRESULT {
     let none = std::ptr::null_mut();

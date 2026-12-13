@@ -1032,15 +1032,22 @@ pub(crate) fn report() {
 }
 
 /// Whether the alias pool uses 64 KiB reserved/tiled resources (`#5693`) on
-/// supported GPUs (`LARP_ALIAS_TILED`: default on; `0` falls back to placed).
+/// supported GPUs: only with `LARP_ALIAS_TILED=1` in Tahiti. The tiled pool
+/// maps each member onto the title's pages in the host's own tile swizzle,
+/// so a target the title writes through one member and reads through
+/// another of a different shape comes out scrambled (the focus view, with
+/// the mouse's side button, on an RTX 5060). Placed heaps show it right and
+/// take more of the card's memory (about 0.7 GB more in that run).
 fn alias_tiled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
         let on = std::env::var_os("LARP_ALIAS_TILED")
-            .is_none_or(|v| v.to_str().map(str::trim) != Some("0"));
-        if !on {
-            tracing::info!("alias pool: tiled layout disabled (LARP_ALIAS_TILED=0); using placed heaps");
-        }
+            .is_some_and(|v| v.to_str().map(str::trim) == Some("1"));
+        tracing::info!(
+            on,
+            "alias pool: tiled layout {} (LARP_ALIAS_TILED=1 turns it on)",
+            if on { "on" } else { "off, placed heaps" }
+        );
         on
     })
 }

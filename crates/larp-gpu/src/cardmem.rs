@@ -305,6 +305,11 @@ pub(crate) struct Sample {
     pub(crate) pool_milli: u64,
     /// The card's use is past the layer's target.
     pub(crate) card_over: bool,
+    /// The card's use is past the system's budget itself: the system is
+    /// moving the excess to the PC's memory and every frame reads it from
+    /// there (an 8 GB card, 8.3 GB in use of a budget of 6.4: the title's
+    /// frame rate halved over half an hour at the same scenes).
+    pub(crate) card_spill: bool,
 }
 
 pub(crate) const MOST_PRESSURE: u32 = 4;
@@ -332,8 +337,12 @@ impl Pressure {
         // The card past its target raises only to CARD_OVER_MOST and holds
         // there: much of its use is no streamed texture's (the runtime's,
         // the title's targets and geometry), and thinning the near ones for
-        // it would leave them blurred for good. Refusals raise to the top.
-        let card_pressed = s.card_over && self.level < CARD_OVER_MOST;
+        // it would leave them blurred for good. Refusals raise to the top,
+        // and so does the card past the system's budget: there every frame
+        // already reads the excess from the PC's memory, which costs far more
+        // than coarser near textures.
+        let card_most = if s.card_spill { MOST_PRESSURE } else { CARD_OVER_MOST };
+        let card_pressed = (s.card_over || s.card_spill) && self.level < card_most;
         let pressed = s.refused > 0 || card_pressed;
         if pressed {
             self.calm = 0;
@@ -349,8 +358,9 @@ impl Pressure {
             return None;
         }
         self.hot = 0;
-        if s.pool_milli >= 900 || (s.card_over && self.level <= CARD_OVER_MOST) {
-            // Full but taking what it asks: hold.
+        if s.pool_milli >= 900 || s.card_spill || (s.card_over && self.level <= CARD_OVER_MOST) {
+            // Full but taking what it asks, or still past the system's
+            // budget: hold.
             self.calm = 0;
             return None;
         }
@@ -389,12 +399,12 @@ pub(crate) fn pressure_tick(frame: u64) {
     let (p, seen) = &mut *g;
     let refused = refused_total.saturating_sub(*seen);
     *seen = refused_total;
-    let card_over = figures().is_some_and(|f| f.used > f.target());
+    let (card_over, card_spill) = figures().map_or((false, false), |f| (f.used > f.target(), f.used > f.budget));
     let pool_milli = if budget == 0 { 0 } else { (u128::from(used) * 1000 / u128::from(budget)) as u64 };
     if frame % SUMMARY_FRAMES == 0 {
         summary(p.level, used, budget, refused);
     }
-    if let Some(level) = p.step(Sample { refused, pool_milli, card_over }) {
+    if let Some(level) = p.step(Sample { refused, pool_milli, card_over, card_spill }) {
         PRESSURE_LEVEL.store(u64::from(level), Relaxed);
         tracing::info!(
             level,
@@ -402,6 +412,7 @@ pub(crate) fn pressure_tick(frame: u64) {
             budget_mb = budget >> 20,
             refused,
             card_over,
+            card_spill,
             "streaming pressure: far streamed textures thinned to level {level} of {MOST_PRESSURE} (0: as the title \
              chooses); the nearest keep their detail longest"
         );
@@ -710,8 +721,8 @@ mod tests {
     }
 
     // LarpCity PR #5691: the streaming pressure.
-    const PRESSED: Sample = Sample { refused: 1000, pool_milli: 1000, card_over: false };
-    const CALM: Sample = Sample { refused: 0, pool_milli: 700, card_over: false };
+    const PRESSED: Sample = Sample { refused: 1000, pool_milli: 1000, card_over: false, card_spill: false };
+    const CALM: Sample = Sample { refused: 0, pool_milli: 700, card_over: false, card_spill: false };
 
     fn run(p: &mut Pressure, s: Sample, frames: u32) -> Vec<u32> {
         (0..frames).filter_map(|_| p.step(s)).collect()
@@ -738,7 +749,7 @@ mod tests {
     fn a_card_with_room_is_never_thinned() {
         let mut p = Pressure::default();
         assert!(run(&mut p, CALM, 10_000).is_empty());
-        assert!(run(&mut p, Sample { refused: 0, pool_milli: 950, card_over: false }, 10_000).is_empty());
+        assert!(run(&mut p, Sample { refused: 0, pool_milli: 950, card_over: false, card_spill: false }, 10_000).is_empty());
         assert_eq!(p.level, 0);
     }
 
@@ -749,12 +760,12 @@ mod tests {
         // Held at the most.
         assert!(run(&mut p, PRESSED, 1000).is_empty());
         // A full pool that takes what it asks for holds the level.
-        assert!(run(&mut p, Sample { refused: 0, pool_milli: 990, card_over: false }, 10_000).is_empty());
+        assert!(run(&mut p, Sample { refused: 0, pool_milli: 990, card_over: false, card_spill: false }, 10_000).is_empty());
         assert_eq!(run(&mut p, CALM, LOWER_FRAMES - 1), Vec::<u32>::new());
         assert_eq!(run(&mut p, CALM, 1), [3]);
         // The card past its target presses as refusals do.
         let mut q = Pressure::default();
-        assert_eq!(run(&mut q, Sample { refused: 0, pool_milli: 500, card_over: true }, RAISE_FRAMES), [1]);
+        assert_eq!(run(&mut q, Sample { refused: 0, pool_milli: 500, card_over: true, card_spill: false }, RAISE_FRAMES), [1]);
     }
 
     #[test]
@@ -770,14 +781,30 @@ mod tests {
 
     #[test]
     fn the_card_past_its_target_thins_far_bands_only_and_holds() {
-        const OVER: Sample = Sample { refused: 0, pool_milli: 500, card_over: true };
+        const OVER: Sample = Sample { refused: 0, pool_milli: 500, card_over: true, card_spill: false };
         let mut p = Pressure::default();
         // Raised to the card's most and held there, however long.
         assert_eq!(run(&mut p, OVER, 100_000), (1..=CARD_OVER_MOST).collect::<Vec<_>>());
         // Refusals raise past it; the card past its target alone then
         // lowers back to its most, not below.
-        let hot = Sample { refused: 5, pool_milli: 1000, card_over: true };
+        let hot = Sample { refused: 5, pool_milli: 1000, card_over: true, card_spill: false };
         assert_eq!(run(&mut p, hot, RAISE_FRAMES * 2), [3, 4]);
+        let levels = run(&mut p, OVER, 1_000_000);
+        assert_eq!(levels.last(), Some(&CARD_OVER_MOST));
+        assert!(levels.iter().all(|&l| l >= CARD_OVER_MOST));
+    }
+
+    #[test]
+    fn the_card_past_the_systems_budget_thins_to_the_top_and_holds() {
+        const SPILL: Sample = Sample { refused: 0, pool_milli: 500, card_over: true, card_spill: true };
+        const OVER: Sample = Sample { refused: 0, pool_milli: 500, card_over: true, card_spill: false };
+        let mut p = Pressure::default();
+        // Past the system's budget: up to the top, one level per raise.
+        assert_eq!(run(&mut p, SPILL, RAISE_FRAMES * MOST_PRESSURE), (1..=MOST_PRESSURE).collect::<Vec<_>>());
+        // Held there while the excess is in the PC's memory, however long.
+        assert!(run(&mut p, SPILL, 1_000_000).is_empty());
+        // Back under the budget but past the target: lowered to the target's
+        // most in time, not below.
         let levels = run(&mut p, OVER, 1_000_000);
         assert_eq!(levels.last(), Some(&CARD_OVER_MOST));
         assert!(levels.iter().all(|&l| l >= CARD_OVER_MOST));

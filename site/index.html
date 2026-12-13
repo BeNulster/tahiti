@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tahiti: GTA VI on PC, tuned for NVIDIA 8 GB cards</title>
+  <meta name="description" content="Tahiti is a free, open-source (GPL-3.0) Xbox Series compatibility layer that runs your own copy of GTA VI on Windows, tuned for NVIDIA RTX cards with 8 GB. A fork of VODKA.">
+  <meta property="og:title" content="Tahiti: GTA VI on PC">
+  <meta property="og:description" content="Free, open-source compatibility layer tuned for NVIDIA 8 GB cards. Version 1.0.0.">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#140a24">
+  <link rel="canonical" href="https://benulster.github.io/tahiti/">
+  <meta property="og:url" content="https://benulster.github.io/tahiti/">
+  <link rel="icon" href="assets/tahiti-icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="#top"><img src="assets/tahiti-icon.svg" alt="" width="28" height="28"> Tahiti</a>
+    <nav aria-label="Sections">
+      <a href="#new">1.0.0</a>
+      <a href="#features">Features</a>
+      <a href="#performance">Performance</a>
+      <a href="#install">Install</a>
+      <a href="#faq">FAQ</a>
+      <a href="#credits">Credits</a>
+    </nav>
+    <a class="gh" href="https://github.com/BeNulster/tahiti">GitHub</a>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <img class="hero-art" src="assets/tahiti-hero.svg" alt="A striped sunset over a palm-lined skyline">
+      <div class="hero-text">
+        <p class="kicker">Version 1.0.0 · Free and open source · GPL-3.0</p>
+        <h1>GTA VI on PC,<br><span class="sun">tuned for NVIDIA 8 GB cards.</span></h1>
+        <p class="lede">Tahiti is an Xbox Series compatibility layer for Windows that runs <strong>your own copy</strong> of Grand Theft Auto VI. It's a fork of VODKA 0.6.3, built for steady frame rates on an RTX card with 8 GB and a PC with 16 GB of RAM.</p>
+        <div class="cta">
+          <a class="btn primary" href="https://github.com/BeNulster/tahiti/releases/latest">Download 1.0.0</a>
+          <a class="btn" href="https://github.com/BeNulster/tahiti">Source code</a>
+        </div>
+        <p class="fine">Windows 10/11 64-bit · NVIDIA GeForce RTX · No game files included</p>
+      </div>
+    </section>
+
+    <section id="new" class="panel">
+      <h2>New in 1.0.0</h2>
+      <div class="grid three">
+        <article class="card">
+          <h3>Long sessions keep their frame rate</h3>
+          <p>When video memory passes Windows' budget, Tahiti thins distant streamed textures until it's back under. An 8 GB card no longer sinks to half speed after half an hour.</p>
+        </article>
+        <article class="card">
+          <h3>Async compute that works</h3>
+          <p>With <em>Rendering threads 5</em>, the game's own async compute runs beside its drawing. It used to crash the driver within a minute; now it holds for hour-long sessions, with 5–7% more frames.</p>
+        </article>
+        <article class="card">
+          <h3>See what limits your PC</h3>
+          <p>Start with <code>LARP_CARD_TIMES=1</code> and the log shows the card's time per frame, its idle gaps and how the game's draws are laid out.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="features" class="panel">
+      <h2>Why Tahiti</h2>
+      <div class="grid">
+        <article class="card"><h3>Fewer hitches</h3><p>Recording threads sized to the processors Windows runs, so the game, the layer and the driver don't fight over too few cores.</p></article>
+        <article class="card"><h3>No autosave freezes</h3><p>Saves are written on a thread of their own.</p></article>
+        <article class="card"><h3>PC Setup</h3><p>Checks the pagefile, drivers and GPU scheduling, and whether Windows runs fewer CPU threads than your processor has.</p></article>
+        <article class="card"><h3>Focus view fixed</h3><p>The focus camera (mouse side button) shows a clean picture instead of scrambled tiles.</p></article>
+        <article class="card"><h3>DLSS and frame generation</h3><p>DLSS upscaling and frame generation through Streamline, with multi-frame generation on RTX 50 and an unlocker for RTX 20/30/40.</p></article>
+        <article class="card"><h3>Mouse and keyboard</h3><p>1:1 raw mouse aiming, per-vehicle controls and remapping in the launcher or live with F10.</p></article>
+        <article class="card"><h3>Coming from VODKA or LarpCity</h3><p>Tahiti takes over VODKA's launcher settings, and PC Setup imports your LarpCity saves after backing up its own.</p></article>
+        <article class="card"><h3>A sunset launcher</h3><p>A Miami-themed launcher in 13 languages, with the game's options, runtimes and controls in one place.</p></article>
+      </div>
+    </section>
+
+    <section id="performance" class="panel">
+      <h2>Performance, measured</h2>
+      <p class="note">Ryzen 5 8400F (6 cores, 12 threads), GeForce RTX 5060 8 GB, 32 GB RAM, Series S preset at 1080p. Native frames, without upscaling or frame generation unless stated.</p>
+      <table>
+        <thead><tr><th scope="col">Scene</th><th scope="col">Frames per second</th></tr></thead>
+        <tbody>
+          <tr><td>Cutscenes</td><td>60 (capped)</td></tr>
+          <tr><td>City driving (1,500–2,500 draws a frame)</td><td>about 50</td></tr>
+          <tr><td>Heaviest scenes (yacht mission, dense downtown)</td><td>35–40</td></tr>
+          <tr><td>With DLSS frame generation</td><td>100–140</td></tr>
+        </tbody>
+      </table>
+      <p>The frame rate follows how many draws the game issues each frame. In the densest scenes the limit is the card's front end, which takes thousands of separately prepared draws one at a time, not its shading power. For more frames: cap at 60, Game Default (TAAU), draw distance 70–80%, crowd and traffic density 65–75%, Rendering threads 5, and frame generation 2x on 8 GB cards.</p>
+    </section>
+
+    <section id="install" class="panel">
+      <h2>Install</h2>
+      <ol class="steps">
+        <li><strong>Download</strong> <code>tahiti-win64.zip</code> and <code>SHA256SUMS.txt</code> from the <a href="https://github.com/BeNulster/tahiti/releases/latest">latest release</a>, and check the hash with <code>Get-FileHash -Algorithm SHA256 .\tahiti-win64.zip</code>.</li>
+        <li><strong>Extract</strong> it to a writable folder outside your game folder.</li>
+        <li><strong>Start</strong> <code>tahiti-launcher.exe</code>. PC Setup opens once: apply its recommended fixes.</li>
+        <li><strong>Choose your game folder</strong> and install the runtimes the launcher offers. They're downloaded from their publishers and checked against pinned hashes.</li>
+        <li><strong>Play.</strong></li>
+      </ol>
+    </section>
+
+    <section id="faq" class="panel">
+      <h2>FAQ</h2>
+      <details><summary>Does Tahiti include the game?</summary><p>No. The repository and the release contain no game files, game code, assets, saves or caches. You need your own copy of the Xbox Series title.</p></details>
+      <details><summary>Is it made by Rockstar Games?</summary><p>No. Tahiti is an independent community project, not affiliated with or endorsed by Rockstar Games, Take-Two Interactive, Microsoft or NVIDIA.</p></details>
+      <details><summary>AMD or Intel graphics?</summary><p>Tahiti is built and tested on NVIDIA RTX only. AMD cards often crash in the driver's shader compiler; use <a href="https://github.com/larpcity/larp/releases">LarpCity's AMD build</a> instead.</p></details>
+      <details><summary>Is native 60 fps guaranteed?</summary><p>No. Cutscenes and lighter areas hold 60; the densest scenes on an RTX 5060 run at 35–40 natively. Frame generation gets you above 100.</p></details>
+      <details><summary>Where do I report a problem?</summary><p>On <a href="https://github.com/BeNulster/tahiti/issues">Tahiti's issue tracker</a>, with <code>%APPDATA%\app.tahiti.port\logs\launcher.log</code> attached. Please don't report Tahiti problems to VODKA.</p></details>
+    </section>
+
+    <section id="credits" class="panel">
+      <h2>Credits and license</h2>
+      <p>Tahiti is a modified version of <strong>VODKA 0.6.3</strong> by <strong>skuza</strong> and contributors, changed from 13 December 2026 on. It's licensed under the <a href="https://github.com/BeNulster/tahiti/blob/main/LICENSE">GNU General Public License v3.0 or later</a>, and every release is published with its complete source.</p>
+      <ul class="credits">
+        <li><a href="https://git.gtahub.st/skuza/vodka">VODKA</a> by skuza and contributors: the direct source base.</li>
+        <li><a href="https://github.com/Marvisak/VIctory">VIctory</a> by Marvisak and contributors: the original Xbox Series compatibility layer.</li>
+        <li><a href="https://github.com/larpcity/larp">larp / LarpCity</a> contributors: CPU, GPU, ray tracing and shader work carried into VODKA.</li>
+        <li>XCL, Darner, OceanDrive, GIMZZY, Tequila and the other projects listed in the <a href="https://github.com/BeNulster/tahiti#upstream-credits">README</a>.</li>
+      </ul>
+      <h3>Tahiti contributors</h3>
+      <ul class="credits">
+        <li><a href="https://github.com/BeNulster">@BeNulster</a>: maintainer, testing and releases.</li>
+        <li><strong>Claude</strong> (Anthropic's AI model, via Claude Code): co-developer of the 0.7.0–1.0.0 changes.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    <img src="assets/tahiti-palm.svg" alt="" class="palm">
+    <p>Tahiti · GPL-3.0-or-later · <a href="https://github.com/BeNulster/tahiti">Source</a> · <a href="https://github.com/BeNulster/tahiti/blob/main/CHANGELOG.md">Changelog</a></p>
+    <p class="fine">Grand Theft Auto, GTA and Grand Theft Auto VI are trademarks of Take-Two Interactive Software. Xbox is a trademark of Microsoft. NVIDIA, GeForce, RTX and DLSS are trademarks of NVIDIA. Tahiti is not affiliated with or endorsed by any of them.</p>
+  </footer>
+</body>
+</html>

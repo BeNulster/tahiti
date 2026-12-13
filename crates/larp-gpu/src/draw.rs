@@ -510,6 +510,8 @@ pub(crate) struct State {
     /// 1-entry MRU host command signature for `execute_indirect`, avoiding
     /// 3x thread-local `RefCell` scans per indirect draw.
     last_sig: (u32, u32, Option<CachedSig>),
+    /// The list's last indirect execution, for `crate::eistats` (card times).
+    last_ei: Option<crate::eistats::Last>,
     /// The list ran and its dynamic slots were given back.
     tables_gone: bool,
     /// The blocks the list handed out to the title (`list.rs`,
@@ -2845,6 +2847,7 @@ impl State {
             last_list_view,
             last_staged_heap,
             last_sig,
+            last_ei,
             tables_gone,
             upload_blocks,
             part,
@@ -2928,6 +2931,7 @@ impl State {
         *last_list_view = (0, 0, 0);
         *last_staged_heap = (0, false);
         *last_sig = (0, 0, None);
+        *last_ei = None;
         *tables_gone = false;
         upload_blocks.reuse();
         *part = 0;
@@ -7835,6 +7839,10 @@ impl State {
             None => None,
         };
         let offset = args.offset(arguments);
+        if crate::eistats::on() {
+            let buffer = std::sync::Arc::as_ptr(&args) as usize;
+            crate::eistats::note(&mut self.last_ei, (kind, stride, max), arguments, buffer, counter.is_some());
+        }
         // A dispatch by a program that takes the number of its first group,
         // which may have more groups than the host runs in one dimension:
         // in parts if its program's record can pass that

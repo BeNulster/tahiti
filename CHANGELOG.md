@@ -1,5 +1,55 @@
 # Changelog
 
+## 1.0.0 - Async compute and long sessions fixed
+
+- Long sessions on 8 GB cards no longer sink: once the card's use passes the system's own budget (the excess read from the PC's memory every frame; one run: 8.3 GB in use of 6.4, the frame rate halved over half an hour), the streaming pressure thins streamed textures up to its top level and holds it while the excess lasts, instead of stopping at level 2. Past the target but under the budget it still stops at level 2.
+- The title's own async compute (Rendering threads 5, the default below 10 logical processors) no longer removes the GPU device (0x887A0001): host command lists for compute-queue work are always compute lists. The recycled host-list pools (`list.rs` idle lists, `thin.rs` back lists) hand out only lists of the type the title list needs, and the card-copy compare list is made per queue type.
+- A guard names any list that is not a compute list sent to the compute queue, with the place that sends it (`residency.rs`).
+- `LARP_CARD_TIMES` also reports the title's indirect executions per frame (records, kinds, neighbours).
+
+## 0.7.3 - Focus view fix and the program's icon
+
+- Fixed the focus view (the mouse's side button) showing the whole picture as scrambled blocks. The layer's pool of the title's short-lived render targets laid them out in 64 KiB tiles mapped onto the title's own memory, and a target written through one resource and read through another of a different shape came out scrambled. The pool now uses placed heaps by default. That takes more video memory (about 0.7 GB more on an RTX 5060, still under an 8 GB card's budget without frame generation). `LARP_ALIAS_TILED=1` turns the tiled pool back on.
+- `tahiti.exe` carries the Tahiti icon.
+
+## 0.7.2 - Miami sunset launcher
+
+- The Tahiti theme is now a Miami sunset: night violet, hot pink, mango and aqua. The navigation runs along the top instead of down a side rail, cards are glass over a dusk sky, and the Play button, the page titles and the active tab glow with the sunset.
+- The Play page's banner shows a striped sun over an art-deco skyline, aqua water, palms and a flamingo. The icon has the same striped sun behind a palm.
+- The launcher no longer shows "based on VODKA" or the VODKA community links. VODKA and its authors stay credited in README.md and LICENSE.
+- The in-game F9 and F10 overlays take the new colours.
+- The performance presets of 0.7.1 are gone from the Play page; Draw distance, Crowd density and Traffic density stay in Settings.
+
+## 0.7.1 - Tropical launcher and performance presets
+
+### Tropical launcher
+- New default theme, **Tahiti**: the lagoon at dusk. Deep teal frame, turquoise accent, a sunset-lit wordmark with the island's sun, a palm in the side rail, a dusk banner over the Play page (Tahiti's peaks, Moorea, palms) and a sunset Play button. The in-game F9 and F10 overlays take the same colours.
+- New app icon: the sun setting over the lagoon behind a palm.
+- Settings still on VODKA's untouched default (Ember, no colours of your own) switch to Tahiti once. Every other preset stays in Palette Studio, and choosing Ember again sticks.
+- The side rail says "based on VODKA" instead of "by skuza".
+
+### Performance presets
+- The Play page has two one-click presets. **Steady 60 FPS**: frame-rate cap 60, the game's own upscaler (TAAU), no frame generation, draw distance 80%, crowds and traffic 75%. **Low-end PC**: a steady 30, Series S, textures one level down, draw distance 70%, half the crowds and traffic.
+- Low-end PC is marked as recommended on PCs with 8 threads or fewer or under 7 GB of video memory. PC Setup's CPU threads check points 8-thread CPUs at it.
+
+## 0.7.0 - Tahiti
+
+Tahiti is a fork of VODKA 0.6.3 by skuza. Entries from 0.6.3 down are VODKA's.
+
+### Renamed to Tahiti
+- The programs are `tahiti.exe` and `tahiti-launcher.exe`, shipped as `Tahiti-Setup.exe` (installs to `%LOCALAPPDATA%\Tahiti`) and `tahiti-win64.zip`. `tahiti-portable.txt` marks a portable folder; `vodka-portable.txt` still does.
+- On its first start the launcher takes over VODKA's launcher settings. Saves, the shader cache and the decoded-texture store stay where they are and keep being used. A setting that names `vodka.exe` or `larp.exe` switches to `tahiti.exe` beside the launcher.
+- Updates are off until a Tahiti release repository is set (`REPO` in `launcher/src-tauri/src/updater.rs`). The launcher never offers or installs VODKA releases, which would replace Tahiti.
+
+### Smoother autosaves
+- Saves are written on a background thread of their own, in the order the game submits them. Before, each save ran on the game's own thread: every file flushed to disk, every save folder scanned twice and the new version renamed in, all before the game could continue.
+- Each save folder is read once per save instead of twice. Asking about one save slot reads only that slot.
+- A save no longer fails when an antivirus or the search indexer briefly holds a file that was just written: the commit retries for up to about 0.7 s.
+
+### More frames on CPUs with fewer threads
+- The title's render recording runs on 8 threads only where Windows runs 12 logical processors or more (6 from 10). Below that the title keeps its own 5 threads and its async compute, instead of 8 threads queuing for 6 processors behind the title's main and render threads and the layer's translators. `LARP_SUBRENDER_WORKERS_FORCE=1` runs what `LARP_SUBRENDER_WORKERS` asks regardless.
+- PC Setup has a **CPU threads** check. It finds a Windows started with fewer processors than the CPU has (msconfig's "Number of processors"), which can halve the frame rate and multiply the time shaders take at start, and a BIOS with SMT off.
+
 ## 0.6.3 - First menu input and reflections
 
 - Fixed the first menu ignoring keyboard, mouse and controller input during startup compilation on supported builds. Thanks to the players who reported this in #756 and #781.

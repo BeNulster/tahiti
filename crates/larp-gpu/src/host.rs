@@ -3023,6 +3023,10 @@ struct CardWork {
     /// After them, in the same submission: the compare of the declared
     /// ranges with their bytes from before. As `sync`.
     check: Vec<Prelude>,
+    /// As `check`, for submissions on a compute-type host queue
+    /// (`crate::queues::async_compute`), where a direct list is an invalid
+    /// call that removes the device.
+    check_compute: Vec<Prelude>,
     /// After it ran: the pieces that differ come down.
     fetch: Prelude,
     root: ID3D12RootSignature,
@@ -6851,10 +6855,12 @@ impl Host {
     }
 
     /// A new list, closed and on no allocator, as one given back is
-    /// ([`HostList::release`]): [`HostList::reset`] opens it.
+    /// ([`HostList::release`]): [`HostList::reset`] opens it. For graphics
+    /// (`compute = false`) or compute (`compute = true`), as
+    /// [`Host::new_list_for`].
     #[track_caller]
-    pub(crate) fn new_closed_list(&self) -> windows::core::Result<HostList> {
-        self.counted_list(false, false)
+    pub(crate) fn new_closed_list_for(&self, compute: bool) -> windows::core::Result<HostList> {
+        self.counted_list(false, compute)
     }
 
     #[track_caller]
@@ -6884,15 +6890,20 @@ impl Host {
     /// of their own, they keep their allocators.
     #[track_caller]
     fn own_pair(&self) -> Option<Prelude> {
+        self.own_pair_of(D3D12_COMMAND_LIST_TYPE_DIRECT)
+    }
+
+    /// As [`Self::own_pair`], of list type `kind`: compute for a list that
+    /// runs among those of a submission on a compute-type host queue, where
+    /// a direct list is an invalid call that removes the device.
+    #[track_caller]
+    fn own_pair_of(&self, kind: D3D12_COMMAND_LIST_TYPE) -> Option<Prelude> {
         crate::made::at("allocator and list", 0);
         // SAFETY: plain object creation.
         let made: windows::core::Result<Prelude> = unsafe {
             (|| {
-                let allocator: ID3D12CommandAllocator =
-                    self.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)?;
-                let list: ID3D12GraphicsCommandList =
-                    self.device
-                        .CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None)?;
+                let allocator: ID3D12CommandAllocator = self.device.CreateCommandAllocator(kind)?;
+                let list: ID3D12GraphicsCommandList = self.device.CreateCommandList(0, kind, &allocator, None)?;
                 list.Close()?;
                 Ok((allocator, list))
             })()
@@ -8281,6 +8292,7 @@ impl Host {
             Ok(CardWork {
                 sync: vec![list()?],
                 check: vec![list()?],
+                check_compute: Vec::new(),
                 fetch: list()?,
                 root,
                 pso,
@@ -8396,12 +8408,17 @@ impl Host {
     /// `flown`: the submission is sent ahead with [`late`]. Its compare
     /// then stores the hashes it makes (see [`flagged_pieces`] and
     /// `crate::shadow`'s notes on the relay).
+    ///
+    /// `compute`: the submission runs on a compute-type host queue
+    /// (`crate::queues::async_compute`); a compare list of its own, which
+    /// runs among its lists, is then a compute list.
     fn card_before(
         &self,
         back: &[Declared],
         flown: bool,
         tail: Option<&SubmissionTail<'_>>,
         coalesce: Option<&mut PreludeSends>,
+        compute: bool,
     ) -> Option<CardPlan> {
         let _zone = larp_tracy::zone!("card_before: copies in the card's memory up");
         use std::sync::Arc;
@@ -8687,7 +8704,12 @@ impl Host {
         work.taken = at;
         if plan.ranges.iter().any(|r| r.compared) {
             let check = new_tail_list_if_needed(tail.is_some(), || {
-                work.check.pop().or_else(|| self.own_pair()).unwrap_or_else(|| {
+                // Of the submission's queue's type: a direct list among the
+                // lists of a compute queue is an invalid call, and the
+                // device is removed (0x887A0001).
+                let pooled = if compute { work.check_compute.pop() } else { work.check.pop() };
+                let kind = if compute { D3D12_COMMAND_LIST_TYPE_COMPUTE } else { D3D12_COMMAND_LIST_TYPE_DIRECT };
+                pooled.or_else(|| self.own_pair_of(kind)).unwrap_or_else(|| {
                     fail(format_args!("no host list for the compare of host copies in the card's memory"))
                 })
             });
@@ -8811,7 +8833,13 @@ impl Host {
             return;
         };
         for (check, list) in plan.lists {
-            if check { work.check.push(list) } else { work.sync.push(list) }
+            // SAFETY: a plain query of our own list.
+            let compute = unsafe { list.1.GetType() } == D3D12_COMMAND_LIST_TYPE_COMPUTE;
+            match (check, compute) {
+                (false, _) => work.sync.push(list),
+                (true, false) => work.check.push(list),
+                (true, true) => work.check_compute.push(list),
+            }
         }
         work.out = work.out.saturating_sub(1);
         // With the relay other plans may be on the card, their results
@@ -10619,7 +10647,8 @@ impl Host {
         crate::poolheap::send(self);
         crate::submitzones::to(crate::submitzones::Place::CardBefore);
         let back = declared_writes(runs);
-        let card = self.card_before(&back, flown, tail.as_ref(), prelude_sends.as_mut());
+        let compute_typed = queue == crate::queues::COMPUTE && crate::queues::async_compute();
+        let card = self.card_before(&back, flown, tail.as_ref(), prelude_sends.as_mut(), compute_typed);
         if let Some(tail) = tail {
             tail.close(this_submission, &mut lists);
         }

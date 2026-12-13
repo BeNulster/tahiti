@@ -243,6 +243,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn recording_threads_follow_the_processors_windows_runs() {
+        assert_eq!(served(1), BUILT);
+        assert_eq!(served(6), BUILT, "6 threads: the title's own five");
+        assert_eq!(served(8), BUILT);
+        assert_eq!(served(10), 6);
+        assert_eq!(served(12), 8, "6 cores, 12 threads: all eight");
+        assert_eq!(served(32), 8);
+    }
+
+    #[test]
     fn clearing_reused_record_preserves_cached_cells() {
         let entry = 0x1234_5680;
         let cells: [&AtomicU64; 6] = std::array::from_fn(|n| {
@@ -740,6 +750,18 @@ fn tag_stub(s: &Subrender) -> Vec<u8> {
     stub
 }
 
+/// The most recording threads `logical` processors serve: what is left
+/// after four (the title's main and render threads, the layer's list
+/// translators and the system), at least the title's own five. Twelve
+/// logical processors and more run all eight; a CPU that Windows gives
+/// fewer (a 6-core CPU without SMT, or Windows started with fewer
+/// processors than the CPU has) keeps the title's five, which also keeps
+/// its async compute: more recording threads than processors only queue
+/// behind each other and the title's own threads.
+fn served(logical: usize) -> usize {
+    logical.saturating_sub(4).clamp(BUILT, 8)
+}
+
 /// The recording threads to run, if more than the build's: what
 /// `LARP_SUBRENDER_WORKERS` asks for, else `most`.
 fn asked(most: usize) -> Option<usize> {
@@ -776,7 +798,21 @@ pub fn recording_threads(blake3_hex: &str, base: usize) {
         return;
     };
     // Eight at most: a recording thread's context takes a bit of a byte.
-    let Some(threads) = asked((BUILT + s.added.len().min(larp_loader::MAX_ADDED)).min(8)) else { return };
+    let Some(asked_for) = asked((BUILT + s.added.len().min(larp_loader::MAX_ADDED)).min(8)) else { return };
+    let logical = std::thread::available_parallelism().map_or(12, |n| n.get());
+    let forced = std::env::var("LARP_SUBRENDER_WORKERS_FORCE").is_ok_and(|v| v.trim() == "1");
+    let threads = if forced { asked_for } else { asked_for.min(served(logical)) };
+    if threads < asked_for {
+        tracing::info!(
+            asked = asked_for,
+            logical,
+            "recording threads: {threads} on {logical} logical processors, so the title's own threads and the layer's translators keep a processor each (LARP_SUBRENDER_WORKERS_FORCE=1 runs all asked)"
+        );
+    }
+    if threads <= BUILT {
+        tracing::info!("recording threads: the title keeps its {BUILT}, and its async compute");
+        return;
+    }
     let added = &s.added[..threads - BUILT];
     let Some(tls) = larp_loader::title_tls_index() else {
         tracing::warn!("recording threads: the title's TLS index is not known; the title keeps its {BUILT}");

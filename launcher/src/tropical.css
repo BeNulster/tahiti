@@ -1,0 +1,446 @@
+/* ============================================================================
+ * Tahiti: the default theme's own look, a Miami sunset.
+ *
+ * Loaded after shell.css and scoped to [data-theme="tahiti"], so every other
+ * preset keeps the side-rail layout and looks as before. Here the navigation
+ * runs along the top, cards are glass over a dusk sky, and the sunset's
+ * colours (mango, hot pink, violet) and the water's aqua are this file's own.
+ * Everything else still comes from the 14 theme tokens.
+ * ============================================================================ */
+
+:root[data-theme="tahiti"] {
+  --sunset: linear-gradient(100deg, #ffc54b 0%, #ff8c42 28%, #ff3d8b 68%, #b8228a 100%);
+  --aqua: #22e5d0;
+  --neon-line: linear-gradient(90deg, #ff3d8b 0%, #ff8c42 45%, #ffc54b 60%, #22e5d0 100%);
+  --glass: color-mix(in srgb, var(--surface) 62%, transparent);
+  --glass-hi: color-mix(in srgb, var(--surface-hover) 78%, transparent);
+  --glass-line: color-mix(in srgb, var(--accent) 20%, transparent);
+  --topbar-h: 62px;
+}
+
+/* ---------------------------------------------------------------- the sky */
+
+:root[data-theme="tahiti"] .app-frame {
+  position: relative;
+  background:
+    radial-gradient(90% 55% at 50% 118%, rgba(255, 61, 139, 0.26), transparent 70%),
+    radial-gradient(55% 40% at 100% 100%, rgba(34, 229, 208, 0.10), transparent 70%),
+    linear-gradient(180deg, #140a24 0%, #1a0b2e 55%, #260c3a 100%);
+}
+
+:root[data-theme="tahiti"] .shell,
+:root[data-theme="tahiti"] .workspace,
+:root[data-theme="tahiti"] .canvas {
+  background: transparent;
+}
+
+/* ------------------------------------------------- navigation along the top */
+
+:root[data-theme="tahiti"] .titlebar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 30;
+  height: 34px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+:root[data-theme="tahiti"] .shell {
+  display: flex;
+  flex-direction: column;
+}
+
+:root[data-theme="tahiti"] .rail {
+  position: relative;
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  height: var(--topbar-h);
+  min-height: 0;
+  padding: 0 142px 0 16px;
+  overflow: visible;
+  border: 0;
+  background: linear-gradient(180deg, rgba(16, 7, 30, 0.96), rgba(20, 10, 36, 0.55));
+}
+
+:root[data-theme="tahiti"] .rail::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--neon-line);
+  opacity: 0.8;
+  box-shadow: 0 0 12px rgba(255, 61, 139, 0.55);
+}
+
+:root[data-theme="tahiti"] .wordmark {
+  position: relative;
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 0;
+  padding: 0 0 0 46px;
+}
+
+:root[data-theme="tahiti"] .wordmark::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 36px;
+  height: 36px;
+  transform: translateY(-50%);
+  background: url(./art/tahiti-icon.svg) no-repeat center / contain;
+  filter: drop-shadow(0 0 10px rgba(255, 61, 139, 0.5));
+}
+
+:root[data-theme="tahiti"] .wordmark-name {
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 125%;
+  font-size: 27px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  padding-inline-end: 6px;
+  background: var(--sunset);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 12px rgba(255, 61, 139, 0.4));
+}
+
+:root[data-theme="tahiti"] .rail-nav {
+  flex: 1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+:root[data-theme="tahiti"] .nav-item {
+  position: relative;
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  gap: 7px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+  color: var(--fg-muted);
+}
+
+:root[data-theme="tahiti"] .nav-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root[data-theme="tahiti"] .nav-item > svg {
+  width: 16px;
+  height: 16px;
+}
+
+:root[data-theme="tahiti"] .nav-item:hover:not(:disabled):not([aria-selected="true"]) {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--fg);
+}
+
+:root[data-theme="tahiti"] .nav-item[aria-selected="true"] {
+  background: var(--sunset);
+  color: #ffffff;
+  font-weight: 750;
+  box-shadow: 0 4px 18px rgba(255, 61, 139, 0.38);
+}
+
+:root[data-theme="tahiti"] .nav-item[aria-selected="true"]::before {
+  display: none;
+}
+
+:root[data-theme="tahiti"] .nav-item[aria-selected="true"] .nav-pill {
+  background: #ffffff;
+  color: #b8228a;
+}
+
+:root[data-theme="tahiti"] .rail-footer {
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+}
+
+:root[data-theme="tahiti"] .rail-update-btn {
+  width: auto;
+  height: 32px;
+  padding: 0 11px;
+  gap: 6px;
+  border: 1px solid var(--glass-line);
+  border-radius: 999px;
+  background: var(--glass);
+}
+
+/* the version alone; the button keeps its tooltip and still checks */
+:root[data-theme="tahiti"] .rail-update-btn:not(.has-update) .rail-update-label {
+  display: none;
+}
+
+:root[data-theme="tahiti"] .wordmark-name {
+  font-size: 25px;
+}
+
+/* -------------------------------------------------------------- the page */
+
+:root[data-theme="tahiti"] .workspace {
+  flex: 1;
+  min-height: 0;
+  border-radius: 0;
+  background: url(./art/tahiti-palm.svg) no-repeat right -36px bottom -18px / 220px auto;
+}
+
+:root[data-theme="tahiti"] .canvas-inner {
+  max-width: 1000px;
+  margin-inline: auto;
+  padding: 22px 36px 22px;
+}
+
+:root[data-theme="tahiti"] .page-title {
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 118%;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  background: linear-gradient(100deg, #fff4fb 15%, #ffc54b 55%, #ff3d8b 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+:root[data-theme="tahiti"] .page-head::after {
+  content: "";
+  display: block;
+  width: 84px;
+  height: 3px;
+  margin-top: 10px;
+  border-radius: 3px;
+  background: var(--neon-line);
+  box-shadow: 0 0 10px rgba(255, 61, 139, 0.5);
+}
+
+:root[data-theme="tahiti"] .section-title {
+  color: var(--aqua);
+  letter-spacing: 0.12em;
+}
+
+/* glass cards over the sky */
+:root[data-theme="tahiti"] .quick-card,
+:root[data-theme="tahiti"] .card,
+:root[data-theme="tahiti"] .onboarding-card {
+  padding: 14px 18px;
+  border: 1px solid var(--glass-line);
+  border-radius: 14px;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+:root[data-theme="tahiti"] .facts-bar {
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+}
+
+/* ---------------------------------------------------------------- controls */
+
+:root[data-theme="tahiti"] .btn.primary:not(:disabled) {
+  background: var(--sunset);
+  color: #ffffff;
+}
+
+:root[data-theme="tahiti"] .btn.primary:hover:not(:disabled) {
+  background: var(--sunset);
+  filter: brightness(1.07) saturate(1.06);
+  box-shadow: 0 6px 24px rgba(255, 61, 139, 0.4);
+}
+
+:root[data-theme="tahiti"] .seg-btn[aria-pressed="true"] {
+  background: var(--sunset);
+  color: #ffffff;
+}
+
+:root[data-theme="tahiti"] .btn.primary.btn-launch:not(.is-running):not(:disabled) {
+  height: 48px;
+  min-width: 168px;
+  border-radius: 999px;
+  font-style: italic;
+  font-stretch: 112%;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  box-shadow: 0 6px 26px rgba(255, 61, 139, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+:root[data-theme="tahiti"] .btn.primary.btn-launch:not(.is-running):not(:disabled):hover {
+  box-shadow: 0 8px 34px rgba(255, 61, 139, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+/* the footer: the shoreline at night */
+:root[data-theme="tahiti"] .actionbar {
+  position: relative;
+  border-top: 0;
+  background: linear-gradient(0deg, rgba(14, 6, 26, 0.96), rgba(20, 10, 36, 0.7));
+}
+
+:root[data-theme="tahiti"] .actionbar::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: var(--neon-line);
+  opacity: 0.55;
+}
+
+:root[data-theme="tahiti"] .foot-status {
+  border-radius: 999px;
+  background: var(--glass);
+}
+
+/* ------------------------------------------------- the sunset over the page */
+
+.tropic-hero {
+  display: none;
+}
+
+:root[data-theme="tahiti"] .tropic-hero {
+  display: block;
+  position: relative;
+  flex: none;
+  height: 150px;
+  margin-bottom: 20px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: url(./art/tahiti-hero.svg) no-repeat center / cover;
+  box-shadow: 0 0 0 1px rgba(255, 61, 139, 0.35), 0 18px 40px rgba(255, 61, 139, 0.18);
+}
+
+:root[data-theme="tahiti"] .tropic-hero::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 35%;
+  background: linear-gradient(to bottom, transparent, rgba(20, 10, 36, 0.45));
+}
+
+/* --------------------------------------------------- performance presets */
+
+.perf-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.perf-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 15px;
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  background: var(--raise);
+  color: var(--fg);
+  text-align: start;
+  cursor: pointer;
+  transition: background 0.15s var(--ease), box-shadow 0.15s var(--ease), transform 0.15s var(--ease);
+}
+
+.perf-card:hover {
+  background: var(--raise-hi);
+  transform: translateY(-1px);
+}
+
+.perf-badge {
+  flex: none;
+  min-width: 52px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 900;
+  font-size: 14px;
+  text-align: center;
+}
+
+.perf-card.low .perf-badge {
+  background: color-mix(in srgb, var(--warn) 85%, var(--raise));
+  color: #1a1203;
+}
+
+.perf-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.perf-copy strong {
+  font-size: 14.5px;
+  font-weight: 750;
+}
+
+.perf-copy small {
+  font-size: 12px;
+  line-height: 1.38;
+  color: var(--fg-muted);
+}
+
+.perf-tag {
+  align-self: flex-start;
+  margin-top: 5px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+  color: var(--ok);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+:root[data-theme="tahiti"] .perf-card {
+  border-color: var(--glass-line);
+  border-radius: 14px;
+  background: var(--glass);
+}
+
+:root[data-theme="tahiti"] .perf-card:hover {
+  background: var(--glass-hi);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: 0 10px 30px rgba(255, 61, 139, 0.22);
+}
+
+:root[data-theme="tahiti"] .perf-badge {
+  background: var(--sunset);
+  color: #ffffff;
+  font-style: italic;
+  box-shadow: 0 4px 14px rgba(255, 61, 139, 0.35);
+}
+
+:root[data-theme="tahiti"] .perf-card.low .perf-badge {
+  background: linear-gradient(135deg, #22e5d0, #1189b8);
+  color: #04202a;
+  box-shadow: 0 4px 14px rgba(34, 229, 208, 0.3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .perf-card {
+    transition: none;
+  }
+}

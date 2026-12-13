@@ -1,0 +1,48 @@
+name: Deploy site
+
+# The website in site/, published on GitHub Pages
+# (Settings → Pages → Source: GitHub Actions).
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
+      # Tell search engines that take IndexNow (Bing, Yandex and others; no
+      # account needed) that the site changed. The key file lies in site/.
+      # For Google, add the site in Search Console and submit sitemap.xml.
+      - name: Ping IndexNow
+        continue-on-error: true
+        env:
+          KEY: 8c2625c4459466f4c7f7f4243c8b0d75
+          SITE: https://benulster.github.io/tahiti
+        run: |
+          curl -sS -X POST https://api.indexnow.org/indexnow \
+            -H 'Content-Type: application/json; charset=utf-8' \
+            -d "{\"host\":\"benulster.github.io\",\"key\":\"$KEY\",\"keyLocation\":\"$SITE/$KEY.txt\",\"urlList\":[\"$SITE/\",\"$SITE/sitemap.xml\"]}" \
+            -w '\nIndexNow: HTTP %{http_code}\n'

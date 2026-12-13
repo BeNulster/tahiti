@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Questions and help
+  - name: Questions about VODKA, the original project
     url: https://fluxer.gg/KWtkSeP9
-    about: Setup questions and quick help on the VODKA Fluxer server.
+    about: Setup questions and quick help on the VODKA Fluxer server (the project Tahiti was forked from).
   - name: AMD graphics cards
     url: https://github.com/larpcity/larp/releases
-    about: VODKA is NVIDIA only. On AMD, please use LarpCity's AMD build.
+    about: Tahiti is NVIDIA only. On AMD, please use LarpCity's AMD build.

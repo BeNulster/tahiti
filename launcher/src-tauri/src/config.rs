@@ -119,7 +119,7 @@ pub struct Theme {
 impl Default for Theme {
     fn default() -> Self {
         Self {
-            preset: "ember".into(),
+            preset: "tahiti".into(),
             colors: Default::default(),
         }
     }
@@ -161,7 +161,15 @@ pub struct Config {
     pub theme: Theme,
     #[serde(default = "default_language")]
     pub language: String,
+    /// The theme migrations this config has had ([`THEME_VERSION`]); 0 in
+    /// settings from before Tahiti's own theme.
+    #[serde(default)]
+    pub theme_version: u32,
 }
+
+/// 1: Tahiti's tropical theme became the default; settings still on
+/// VODKA's untouched default (Ember, no colours of their own) take it once.
+const THEME_VERSION: u32 = 1;
 
 impl Default for Config {
     fn default() -> Self {
@@ -170,6 +178,7 @@ impl Default for Config {
             launch: LaunchOptions::default(),
             theme: Theme::default(),
             language: default_language(),
+            theme_version: THEME_VERSION,
         }
     }
 }
@@ -199,8 +208,8 @@ impl Config {
             .filter(|dir| !dir.as_os_str().is_empty())
             .flat_map(|dir| {
                 [
-                    dir.join("vodka.exe"),
-                    dir.join("bin").join("vodka.exe"),
+                    dir.join("tahiti.exe"),
+                    dir.join("bin").join("tahiti.exe"),
                     dir.join("larp.exe"),
                     dir.join("bin").join("larp.exe"),
                 ]
@@ -253,6 +262,13 @@ impl Config {
                 }
                 if config.launch.rt != "hardware" {
                     config.launch.rt = "hardware".into();
+                    dirty = true;
+                }
+                if config.theme_version < THEME_VERSION {
+                    if config.theme.preset == "ember" && config.theme.colors.is_empty() {
+                        config.theme.preset = "tahiti".into();
+                    }
+                    config.theme_version = THEME_VERSION;
                     dirty = true;
                 }
                 if !SUPPORTED_LANGUAGES.contains(&config.language.as_str()) {
@@ -355,7 +371,7 @@ impl Config {
         ensure!(
             matches!(
                 self.theme.preset.as_str(),
-                "ember" | "obsidian" | "paper" | "zinc" | "chalk"
+                "tahiti" | "ember" | "obsidian" | "paper" | "zinc" | "chalk"
             ),
             "Unknown theme"
         );
@@ -408,7 +424,8 @@ pub fn is_launcher_exe(path: &Path) -> bool {
         .file_name()
         .and_then(|n| n.to_str())
         .is_some_and(|n| {
-            n.eq_ignore_ascii_case("vodka-launcher.exe")
+            n.eq_ignore_ascii_case("tahiti-launcher.exe")
+                || n.eq_ignore_ascii_case("vodka-launcher.exe")
                 || n.eq_ignore_ascii_case("larp-launcher.exe")
         });
     if by_name {
@@ -434,11 +451,11 @@ pub fn validate_path(key: &str, path: &Path) -> Result<()> {
                     && path
                         .extension()
                         .is_some_and(|ext| ext.eq_ignore_ascii_case("exe")),
-                "Select the VODKA executable (vodka.exe)"
+                "Select the Tahiti executable (tahiti.exe)"
             );
             ensure!(
                 !is_launcher_exe(path),
-                "That is the launcher itself (vodka-launcher.exe). Select vodka.exe instead."
+                "That is the launcher itself (tahiti-launcher.exe). Select tahiti.exe instead."
             );
         }
         "dataDir" => {
@@ -469,27 +486,35 @@ pub fn validate_path(key: &str, path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Core executables of the projects Tahiti comes from, as older settings
+/// name them.
+const LEGACY_CORE_EXES: [&str; 2] = ["larp.exe", "vodka.exe"];
+
 pub fn migrate_core_exe(paths: &mut Paths, beside: Option<&Path>) -> bool {
     let is_legacy_name = paths
         .larp_exe
         .file_name()
         .and_then(|n| n.to_str())
-        .is_some_and(|n| n.eq_ignore_ascii_case("larp.exe"));
-    if is_legacy_name
-        && let Some(parent) = paths.larp_exe.parent()
-    {
-        let sibling = parent.join("vodka.exe");
-        if sibling.is_file() {
-            paths.larp_exe = sibling;
-            return true;
+        .is_some_and(|n| LEGACY_CORE_EXES.iter().any(|legacy| n.eq_ignore_ascii_case(legacy)));
+    // A core of an older name (larp's, or VODKA's from settings Tahiti took
+    // over) is another program's: Tahiti's own beside the launcher first,
+    // then one beside the old core.
+    if is_legacy_name {
+        let old_dir = paths.larp_exe.parent().map(Path::to_owned);
+        for dir in [beside, old_dir.as_deref()].into_iter().flatten() {
+            let core = dir.join("tahiti.exe");
+            if core.is_file() {
+                paths.larp_exe = core;
+                return true;
+            }
         }
     }
     if (paths.larp_exe.as_os_str().is_empty() || !paths.larp_exe.is_file())
         && let Some(dir) = beside
     {
-        let beside_vodka = dir.join("vodka.exe");
-        if beside_vodka.is_file() {
-            paths.larp_exe = beside_vodka;
+        let beside_tahiti = dir.join("tahiti.exe");
+        if beside_tahiti.is_file() {
+            paths.larp_exe = beside_tahiti;
             return true;
         }
     }
@@ -543,6 +568,27 @@ mod tests {
     }
 
     #[test]
+    fn untouched_vodka_theme_becomes_tahiti_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("launcher-config.json");
+        fs::write(&path, r#"{"theme":{"preset":"ember","colors":{}}}"#).unwrap();
+        let loaded = Config::load(dir.path()).unwrap();
+        assert_eq!(loaded.theme.preset, "tahiti");
+        assert_eq!(loaded.theme_version, THEME_VERSION);
+        // Ember chosen later stays Ember.
+        fs::write(
+            &path,
+            format!(r#"{{"theme":{{"preset":"ember","colors":{{}}}},"theme_version":{THEME_VERSION}}}"#),
+        )
+        .unwrap();
+        assert_eq!(Config::load(dir.path()).unwrap().theme.preset, "ember");
+        // Colours of the user's own keep the preset they were made on.
+        fs::write(&path, r##"{"theme":{"preset":"ember","colors":{"accent":"#ff0000"}}}"##).unwrap();
+        assert_eq!(Config::load(dir.path()).unwrap().theme.preset, "ember");
+        assert_eq!(Config::default().theme.preset, "tahiti");
+    }
+
+    #[test]
     fn migrates_legacy_rt_off_to_hardware() {
         let dir = tempfile::tempdir().unwrap();
         fs::write(
@@ -555,17 +601,39 @@ mod tests {
     }
 
     #[test]
-    fn migrates_legacy_larp_exe_to_vodka_exe() {
+    fn migrates_legacy_larp_exe_to_tahiti_exe() {
         let dir = tempfile::tempdir().unwrap();
         let legacy = dir.path().join("larp.exe");
-        let vodka = dir.path().join("vodka.exe");
+        let tahiti = dir.path().join("tahiti.exe");
         fs::write(&legacy, b"old").unwrap();
-        fs::write(&vodka, b"new").unwrap();
+        fs::write(&tahiti, b"new").unwrap();
         let mut paths = Paths {
             larp_exe: legacy,
             ..Paths::default()
         };
         assert!(migrate_core_exe(&mut paths, None));
+        assert_eq!(paths.larp_exe, tahiti);
+    }
+
+    #[test]
+    fn a_vodka_core_from_adopted_settings_becomes_tahiti_beside_the_launcher() {
+        let (vodka_dir, tahiti_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let vodka = vodka_dir.path().join("vodka.exe");
+        let tahiti = tahiti_dir.path().join("tahiti.exe");
+        fs::write(&vodka, b"vodka").unwrap();
+        fs::write(&tahiti, b"tahiti").unwrap();
+        let mut paths = Paths {
+            larp_exe: vodka.clone(),
+            ..Paths::default()
+        };
+        assert!(migrate_core_exe(&mut paths, Some(tahiti_dir.path())));
+        assert_eq!(paths.larp_exe, tahiti);
+        // Without a Tahiti core anywhere, the setting is left as it is.
+        let mut paths = Paths {
+            larp_exe: vodka.clone(),
+            ..Paths::default()
+        };
+        assert!(!migrate_core_exe(&mut paths, Some(vodka_dir.path())));
         assert_eq!(paths.larp_exe, vodka);
     }
 

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 260">
+  <!-- A palm silhouette for the side rail (tinted by CSS opacity). -->
+  <g fill="#ff3d8b" fill-opacity="0.08">
+    <path d="M58 262 C64 212 76 156 106 98 L115 102 C89 156 83 212 80 262 Z"/>
+    <path d="M111 99 C87 76 54 76 28 96 C56 86 85 91 111 105 Z"/>
+    <path d="M111 98 C99 65 72 48 40 49 C70 59 93 76 107 105 Z"/>
+    <path d="M111 98 C125 63 155 46 190 53 C157 61 134 78 115 105 Z"/>
+    <path d="M112 99 C145 88 178 96 203 122 C172 105 143 103 115 107 Z"/>
+    <path d="M110 101 C94 112 78 132 72 159 C87 136 101 119 117 107 Z"/>
+    <path d="M114 101 C137 112 153 133 159 159 C144 136 129 120 111 109 Z"/>
+    <circle cx="107" cy="108" r="6.5"/><circle cx="118" cy="110" r="6"/>
+  </g>
+</svg>

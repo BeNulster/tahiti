@@ -34,16 +34,76 @@ fn main() {
     }
     replacements();
     build_id();
+    icon();
 }
 
-/// Embeds `VODKA_BUILD_ID` (set by `scripts/build-release.ps1` to the commit
+/// Gives the program Tahiti's icon (the launcher's,
+/// `launcher/src-tauri/icons/icon.ico`), compiled into a resource with the
+/// Windows SDK's `rc.exe` (the one `RC` names, else the newest Kit's) and
+/// handed to the linker. Without `rc.exe` the program builds as before,
+/// with no icon of its own.
+fn icon() {
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc") {
+        return;
+    }
+    let manifest = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default());
+    let ico = manifest.join("../../launcher/src-tauri/icons/icon.ico");
+    println!("cargo:rerun-if-changed={}", ico.display());
+    println!("cargo:rerun-if-env-changed=RC");
+    let Ok(ico) = ico.canonicalize() else {
+        println!("cargo:warning=no launcher/src-tauri/icons/icon.ico: the program gets no icon of its own");
+        return;
+    };
+    let Some(rc) = resource_compiler() else {
+        println!("cargo:warning=rc.exe not found (name it in RC): the program gets no icon of its own");
+        return;
+    };
+    let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap_or_default());
+    let script = out.join("tahiti.rc");
+    let res = out.join("tahiti.res");
+    // rc.exe takes no `\\?\` paths, and its strings double their backslashes.
+    let path = ico.display().to_string();
+    let path = path.strip_prefix(r"\\?\").unwrap_or(&path).replace('\\', "\\\\");
+    if std::fs::write(&script, format!("1 ICON \"{path}\"\n")).is_err() {
+        println!("cargo:warning=could not write {}: the program gets no icon of its own", script.display());
+        return;
+    }
+    match Command::new(&rc).args(["/nologo", "/fo"]).arg(&res).arg(&script).output() {
+        Ok(done) if done.status.success() => println!("cargo:rustc-link-arg-bins={}", res.display()),
+        Ok(done) => println!(
+            "cargo:warning=rc.exe failed ({}): the program gets no icon of its own",
+            String::from_utf8_lossy(&done.stdout).trim()
+        ),
+        Err(e) => println!("cargo:warning=rc.exe ({}) did not start ({e}): the program gets no icon of its own", rc.display()),
+    }
+}
+
+/// The resource compiler: the one `RC` names, else the newest of the
+/// Windows Kits' x64 ones.
+fn resource_compiler() -> Option<PathBuf> {
+    if let Some(named) = std::env::var_os("RC").filter(|v| !v.is_empty()) {
+        return Some(named.into());
+    }
+    let kits = Path::new(r"C:\Program Files (x86)\Windows Kits\10\bin");
+    let mut found: Vec<PathBuf> = std::fs::read_dir(kits)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|version| version.path().join("x64").join("rc.exe"))
+        .filter(|exe| exe.is_file())
+        .collect();
+    found.sort();
+    found.pop()
+}
+
+/// Embeds `TAHITI_BUILD_ID` (set by `scripts/build-release.ps1` to the commit
 /// and a per-build nonce; `dev` otherwise) as `BUILD_ID` in `main.rs`. The
 /// release script looks for that exact text in the executable it packages,
 /// so it cannot ship an executable left over from an earlier build.
 fn build_id() {
-    println!("cargo:rerun-if-env-changed=VODKA_BUILD_ID");
-    let id = std::env::var("VODKA_BUILD_ID").ok().filter(|v| !v.is_empty());
-    println!("cargo:rustc-env=VODKA_BUILD_ID={}", id.as_deref().unwrap_or("dev"));
+    println!("cargo:rerun-if-env-changed=TAHITI_BUILD_ID");
+    let id = std::env::var("TAHITI_BUILD_ID").ok().filter(|v| !v.is_empty());
+    println!("cargo:rustc-env=TAHITI_BUILD_ID={}", id.as_deref().unwrap_or("dev"));
 }
 
 /// A replacement's stage names and dxc's target profiles.

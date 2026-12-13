@@ -148,10 +148,41 @@ fn prune(p: &mut Paging, retired: &mut Vec<ID3D12Resource>) {
 /// # Safety
 /// The lists must be closed, valid for this queue, and their resources
 /// kept alive until the GPU completes the batch.
+#[track_caller]
 pub(crate) unsafe fn execute(queue: &ID3D12CommandQueue, lists: &[Option<ID3D12CommandList>]) {
+    if crate::queues::async_compute() {
+        types_fit(queue, lists);
+    }
     gate(queue);
     // SAFETY: the caller meets ExecuteCommandLists' requirements.
     unsafe { queue.ExecuteCommandLists(lists) };
+}
+
+/// A list that is not a compute list, sent to a compute-type queue, is an
+/// invalid call that removes the device (0x887A0001, with nothing more
+/// said): named here, with the place that sends it, before it goes.
+#[track_caller]
+fn types_fit(queue: &ID3D12CommandQueue, lists: &[Option<ID3D12CommandList>]) {
+    // SAFETY: plain queries of live objects.
+    if unsafe { queue.GetDesc() }.Type != D3D12_COMMAND_LIST_TYPE_COMPUTE {
+        return;
+    }
+    for (index, list) in lists.iter().enumerate() {
+        let Some(list) = list else {
+            continue;
+        };
+        // SAFETY: as above.
+        let kind = unsafe { list.GetType() };
+        if kind != D3D12_COMMAND_LIST_TYPE_COMPUTE {
+            tracing::error!(
+                at = %std::panic::Location::caller(),
+                index,
+                lists = lists.len(),
+                kind = kind.0,
+                "a list that is not a compute list sent to the compute queue: the device will be removed (0x887A0001)"
+            );
+        }
+    }
 }
 
 fn gate(queue: &ID3D12CommandQueue) {

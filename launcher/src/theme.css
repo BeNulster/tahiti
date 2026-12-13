@@ -22,7 +22,27 @@
  *   --danger         Error / destructive indicator
  * ============================================================================ */
 
+/* Tahiti (default): a Miami sunset. Night violet for the frame, hot pink
+ * for the accent; tropical.css adds the sunset, the aqua and the palms. */
 :root,
+:root[data-theme="tahiti"] {
+  color-scheme: dark;
+  --bg: #140a24;
+  --bg-elevated: #1c0f33;
+  --surface: #26143f;
+  --surface-hover: #311a50;
+  --border: #3b2160;
+  --border-strong: #5c3590;
+  --fg: #fff4fb;
+  --fg-muted: #dcb9dd;
+  --fg-subtle: #9c7cab;
+  --accent: #ff3d8b;
+  --accent-fg: #ffffff;
+  --ok: #3ee6a8;
+  --warn: #ffb347;
+  --danger: #ff4d4d;
+}
+
 :root[data-theme="ember"] {
   color-scheme: dark;
   --bg: #0c0b0a;

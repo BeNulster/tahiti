@@ -216,8 +216,8 @@ impl Look {
 
 /// Theme palette for all in-game overlays (F9 performance HUD, F10 settings
 /// menu, and pipeline compilation banner). Mirrors the VODKA launcher's CSS
-/// design tokens (`launcher/src/theme.css`), defaulting to **Ember** (dark
-/// volcanic charcoal & orange) and overridable via `LARP_OVERLAY_THEME`.
+/// design tokens (`launcher/src/theme.css`), defaulting to **Tahiti** (a
+/// Miami sunset) and overridable via `LARP_OVERLAY_THEME`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct OverlayPalette {
     bg: [u8; 3],
@@ -251,6 +251,23 @@ fn parse_hex_rgb(value: &str) -> Option<[u8; 3]> {
 }
 
 impl OverlayPalette {
+    /// Tahiti's default: a Miami sunset (`launcher/src/theme.css`).
+    const TAHITI: Self = Self {
+        bg: [0x14, 0x0a, 0x24],
+        bg_elevated: [0x1c, 0x0f, 0x33],
+        surface: [0x26, 0x14, 0x3f],
+        surface_hover: [0x31, 0x1a, 0x50],
+        border: [0x3b, 0x21, 0x60],
+        border_strong: [0x5c, 0x35, 0x90],
+        fg: [0xff, 0xf4, 0xfb],
+        fg_muted: [0xdc, 0xb9, 0xdd],
+        fg_subtle: [0x9c, 0x7c, 0xab],
+        accent: [0xff, 0x3d, 0x8b],
+        ok: [0x3e, 0xe6, 0xa8],
+        warn: [0xff, 0xb3, 0x47],
+        danger: [0xff, 0x4d, 0x4d],
+    };
+
     const EMBER: Self = Self {
         bg: [0x0c, 0x0b, 0x0a],
         bg_elevated: [0x14, 0x12, 0x10],
@@ -349,6 +366,7 @@ impl OverlayPalette {
 
     fn from_preset(name: &str) -> Option<Self> {
         match name.trim().to_ascii_lowercase().as_str() {
+            "tahiti" => Some(Self::TAHITI),
             "ember" => Some(Self::EMBER),
             "obsidian" => Some(Self::OBSIDIAN),
             "paper" => Some(Self::PAPER),
@@ -360,7 +378,7 @@ impl OverlayPalette {
     }
 
     fn parse(spec: &str) -> Self {
-        let mut p = Self::EMBER;
+        let mut p = Self::TAHITI;
         for part in spec.split(';').map(str::trim).filter(|s| !s.is_empty()) {
             if let Some((key, val)) = part.split_once('=') {
                 if key.eq_ignore_ascii_case("preset") {
@@ -409,7 +427,7 @@ fn palette() -> &'static OverlayPalette {
             .ok()
             .filter(|s| !s.trim().is_empty())
             .map(|s| OverlayPalette::parse(&s))
-            .unwrap_or(OverlayPalette::EMBER)
+            .unwrap_or(OverlayPalette::TAHITI)
     })
 }
 
@@ -946,7 +964,8 @@ mod theme_tests {
         assert_eq!(OverlayPalette::parse("ember"), OverlayPalette::EMBER);
         assert_eq!(OverlayPalette::parse("paper"), OverlayPalette::PAPER);
         assert_eq!(OverlayPalette::parse("ink"), OverlayPalette::INK);
-        assert_eq!(OverlayPalette::parse("unknown"), OverlayPalette::EMBER);
+        assert_eq!(OverlayPalette::parse("tahiti"), OverlayPalette::TAHITI);
+        assert_eq!(OverlayPalette::parse("unknown"), OverlayPalette::TAHITI);
 
         let custom = OverlayPalette::parse("obsidian;accent=#ff5500;bg=#101010;ok=#00ff88");
         assert_eq!(custom.bg, [0x10, 0x10, 0x10]);

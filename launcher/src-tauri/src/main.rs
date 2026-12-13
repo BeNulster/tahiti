@@ -233,7 +233,7 @@ async fn install_update(
                 .map_err(|_| anyhow::anyhow!("Another installation or update is already in progress"))?;
             ensure!(
                 !state.runner.busy(),
-                "Stop VODKA before installing an update"
+                "Stop Tahiti before installing an update"
             );
             updater::install_and_restart(&app, &state.base, &larp_exe)
         })())
@@ -250,8 +250,8 @@ const COMMUNITY_LINKS: &[(&str, &str)] = &[
     ("nvidia-driver", "https://www.nvidia.com/en-us/geforce/drivers/"),
 ];
 
-/// The folder `vodka.exe` runs from (its runtimes, the MFG ini), or the
-/// launcher's own folder when vodka.exe is not chosen yet.
+/// The folder `tahiti.exe` runs from (its runtimes, the MFG ini), or the
+/// launcher's own folder when tahiti.exe is not chosen yet.
 fn runtime_root(state: &Launcher, config: &Config) -> PathBuf {
     process::runtime_dir(&config.paths.larp_exe).unwrap_or_else(|_| state.base.clone())
 }
@@ -330,9 +330,9 @@ fn open_logs(state: State<'_, Launcher>) -> Reply<()> {
 }
 
 /// The build's identity (`build.rs`), kept in the executable as
-/// `VODKA-BUILD-ID:<id>;` for scripts/build-release.ps1 to check.
+/// `TAHITI-BUILD-ID:<id>;` for scripts/build-release.ps1 to check.
 #[used]
-static BUILD_ID: &str = concat!("VODKA-BUILD-ID:", env!("VODKA_BUILD_ID"), ";");
+static BUILD_ID: &str = concat!("TAHITI-BUILD-ID:", env!("TAHITI_BUILD_ID"), ";");
 
 fn main() {
     std::hint::black_box(BUILD_ID);
@@ -350,7 +350,9 @@ fn main() {
             } else if user_data.is_dir() {
                 user_data.join("larp-launcher")
             } else {
-                app.path().app_config_dir()?
+                let base = app.path().app_config_dir()?;
+                adopt_vodka_settings(&base);
+                base
             };
             let webview_data = base.join("webview");
             fs::create_dir_all(&webview_data)?;
@@ -400,7 +402,82 @@ fn main() {
 }
 
 fn portable_directory(dir: &Path) -> bool {
-    dir.join("launcher-config.json").is_file() || dir.join("vodka-portable.txt").is_file()
+    dir.join("launcher-config.json").is_file()
+        || [PORTABLE_MARKER, VODKA_PORTABLE_MARKER].iter().any(|m| dir.join(m).is_file())
+}
+
+/// A blank file of this name beside the launcher keeps its settings there.
+const PORTABLE_MARKER: &str = "tahiti-portable.txt";
+/// The marker of VODKA, the launcher Tahiti was forked from.
+const VODKA_PORTABLE_MARKER: &str = "vodka-portable.txt";
+/// VODKA's settings folder, a sibling of Tahiti's (`%APPDATA%`).
+const VODKA_SETTINGS: &str = "app.skuza.vodka";
+
+/// On Tahiti's first start, takes VODKA's launcher settings when there
+/// are some. The copy keeps naming VODKA's save and cache folders, so the
+/// saves, the shader cache and the decoded-texture store go on being used
+/// where they are: only the settings file is copied. The core it names is
+/// replaced by `tahiti.exe` on load (`config::migrate_core_exe`). Best
+/// effort: Tahiti starts with fresh settings otherwise.
+fn adopt_vodka_settings(base: &Path) {
+    let Some(vodka) = base.parent().map(|parent| parent.join(VODKA_SETTINGS)) else {
+        return;
+    };
+    adopt_settings_from(base, &vodka);
+}
+
+fn adopt_settings_from(base: &Path, vodka: &Path) -> bool {
+    let config = base.join("launcher-config.json");
+    if config.exists() {
+        return false;
+    }
+    let Ok(bytes) = fs::read(vodka.join("launcher-config.json")) else {
+        return false;
+    };
+    let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+        return false;
+    };
+    // Folders left at their defaults were VODKA's own: name them, or
+    // Tahiti's empty defaults would hide the saves and caches.
+    if let Some(paths) = value.get_mut("paths").and_then(|p| p.as_object_mut()) {
+        for (key, sub) in [("dataDir", "data"), ("cacheDir", "cache")] {
+            let unset = paths
+                .get(key)
+                .and_then(|v| v.as_str())
+                .is_none_or(|s| s.trim().is_empty());
+            let dir = vodka.join(sub);
+            if unset && dir.is_dir() {
+                let dir = dir.to_string_lossy().into_owned();
+                paths.insert(key.to_owned(), serde_json::Value::String(dir));
+            }
+        }
+    }
+    let Ok(mut out) = serde_json::to_vec_pretty(&value) else {
+        return false;
+    };
+    out.push(b'\n');
+    fs::create_dir_all(base).is_ok() && settings::atomic_write(&config, &out).is_ok()
+}
+
+#[test]
+fn vodka_settings_are_adopted_once_with_their_folders() {
+    let temp = tempfile::tempdir().unwrap();
+    let (base, vodka) = (temp.path().join("app.tahiti.port"), temp.path().join(VODKA_SETTINGS));
+    assert!(!adopt_settings_from(&base, &vodka), "nothing to adopt");
+    fs::create_dir_all(vodka.join("data")).unwrap();
+    fs::write(
+        vodka.join("launcher-config.json"),
+        br#"{"paths":{"gameDir":"G:\\Game","dataDir":"","cacheDir":"C:\\Caches"},"language":"auto"}"#,
+    )
+    .unwrap();
+    assert!(adopt_settings_from(&base, &vodka));
+    let copied: serde_json::Value =
+        serde_json::from_slice(&fs::read(base.join("launcher-config.json")).unwrap()).unwrap();
+    assert_eq!(copied["paths"]["gameDir"], "G:\\Game");
+    assert_eq!(copied["paths"]["cacheDir"], "C:\\Caches");
+    let data = vodka.join("data").to_string_lossy().into_owned();
+    assert_eq!(copied["paths"]["dataDir"], data.as_str());
+    assert!(!adopt_settings_from(&base, &vodka), "Tahiti's own settings are never replaced");
 }
 
 #[test]
@@ -408,7 +485,10 @@ fn portable_mode_accepts_a_marker_or_an_existing_configuration() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path();
     assert!(!portable_directory(dir));
-    let marker = dir.join("vodka-portable.txt");
+    fs::write(dir.join(VODKA_PORTABLE_MARKER), b"").unwrap();
+    assert!(portable_directory(dir), "VODKA's marker keeps a portable folder portable");
+    fs::remove_file(dir.join(VODKA_PORTABLE_MARKER)).unwrap();
+    let marker = dir.join(PORTABLE_MARKER);
     fs::write(&marker, b"").unwrap();
     assert!(portable_directory(dir));
     assert!(!dir.join("launcher-config.json").exists());

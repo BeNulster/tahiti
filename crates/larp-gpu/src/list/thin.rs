@@ -518,6 +518,7 @@ impl Recording {
     /// `whole`, until it is done); translates it here if no thread of ours
     /// has taken it.
     fn wait(self: &Arc<Self>, whole: bool) {
+        let _zone = larp_tracy::zone!("thin: wait for translation");
         let target = self.handed.load(Acquire);
         loop {
             let finished = if whole { self.done() } else { self.translated.load(Acquire) >= target };
@@ -621,7 +622,10 @@ impl Recording {
                 self.moved.notify_all();
             }
             // (A global table is read under [`reading`], at each draw.)
-            let (_calls, closed) = translate(back, &chunk, &self.abandoned);
+            let (_calls, closed) = {
+                let _zone = larp_tracy::zone!("thin: translate a chunk");
+                translate(back, &chunk, &self.abandoned)
+            };
             prev = Some((chunk, closed));
         }
     }
@@ -653,9 +657,24 @@ impl Drop for Recording {
     }
 }
 
-/// A list of ours, closed (opened by its stream's first call, a reset).
+/// A list of ours, closed (opened by its stream's first call, a reset), for
+/// a recording of a title list of `kind`: one no recording uses whose host
+/// list is of the type that kind takes ([`super::host_compute`]), or a new
+/// one. (A compute recording on a direct host list goes to the compute
+/// queue as an invalid call that removes the device, 0x887A0001; a
+/// graphics one on a compute host list cannot take its commands.)
 fn back_list(kind: u32) -> This {
-    if let Some(back) = held(&BACKS).pop() {
+    let compute = super::host_compute(kind);
+    let reused = {
+        let mut backs = held(&BACKS);
+        let at = backs.iter().rposition(|&back| {
+            // SAFETY: a list of ours nobody uses.
+            let back = unsafe { &*(back as *const List) };
+            back.host.as_ref().is_none_or(|host| host.compute == compute)
+        });
+        at.map(|at| backs.swap_remove(at))
+    };
+    if let Some(back) = reused {
         // SAFETY: a list of ours nobody uses.
         unsafe { (*(back as *mut List)).kind = kind };
         return back as This;
@@ -1484,6 +1503,7 @@ extern "system" fn copy_texture_region_x(
 /// one closed it. A recording let go of passes its calls over (all but
 /// its reset and close, and the upload blocks it took).
 fn translate(list: This, stream: &[u64], abandoned: &AtomicBool) -> (u64, bool) {
+    let _eistats = crate::eistats::Run::begin();
     let (mut i, mut calls, mut closed) = (0, 0, false);
     let mut skip = abandoned.load(Acquire);
     while i < stream.len() {
@@ -1491,6 +1511,14 @@ fn translate(list: This, stream: &[u64], abandoned: &AtomicBool) -> (u64, bool) 
         let w = &stream[i + 1..(i + 1 + len).min(stream.len())];
         i += 1 + len;
         calls += 1;
+        let _call_zone = call_zone(op);
+        if _eistats.is_some() && op != Plain::EXECUTE_INDIRECT as u64 {
+            let constant = op == Plain::GRAPHICS_CONSTANT as u64
+                || op == Plain::COMPUTE_CONSTANT as u64
+                || op == GRAPHICS_CONSTANTS
+                || op == COMPUTE_CONSTANTS;
+            crate::eistats::between(constant);
+        }
         if calls % 64 == 0 {
             skip = abandoned.load(Acquire);
         }
@@ -1916,4 +1944,39 @@ mod upload_tests {
         list.thin.leave();
         assert!(dropped.load(Ordering::SeqCst), "pinned COM object must be released when recording ends");
     }
+}
+
+/// The profiler zone of one translated call, by its kind: recorded only in
+/// the profiling build with `LARP_TRACY_FINE=1` (a heavy frame has tens of
+/// thousands of calls).
+fn call_zone(op: u64) -> larp_tracy::Zone {
+    if !larp_tracy::fine() {
+        return larp_tracy::Zone::off();
+    }
+    let location = match op {
+        x if x == Plain::DRAW_INDEXED as u64 => larp_tracy::location!("thin call: draw indexed"),
+        x if x == Plain::DRAW as u64 => larp_tracy::location!("thin call: draw"),
+        x if x == Plain::SET_PIPELINE as u64 => larp_tracy::location!("thin call: set pipeline"),
+        x if x == Plain::GRAPHICS_VIEW as u64 => larp_tracy::location!("thin call: graphics root view"),
+        x if x == Plain::GRAPHICS_CONSTANT as u64 => larp_tracy::location!("thin call: graphics root constant"),
+        x if x == Plain::COMPUTE_VIEW as u64 || x == Plain::COMPUTE_CONSTANT as u64 => {
+            larp_tracy::location!("thin call: compute root argument")
+        }
+        x if x == Plain::DISPATCH as u64 || x == Plain::DISPATCH_X as u64 => larp_tracy::location!("thin call: dispatch"),
+        x if x == Plain::DISPATCH_MESH as u64 || x == Plain::DISPATCH_MESH_X as u64 => {
+            larp_tracy::location!("thin call: dispatch mesh")
+        }
+        x if x == Plain::EXECUTE_INDIRECT as u64 => larp_tracy::location!("thin call: execute indirect"),
+        TABLE => larp_tracy::location!("thin call: descriptor table"),
+        ROOT_VIEW => larp_tracy::location!("thin call: root view"),
+        GRAPHICS_CONSTANTS | COMPUTE_CONSTANTS => larp_tracy::location!("thin call: root constants"),
+        VERTEX_BUFFERS | INDEX_BUFFER => larp_tracy::location!("thin call: vertex and index buffers"),
+        TARGETS => larp_tracy::location!("thin call: render targets"),
+        BARRIER | BARRIER_GROUPS => larp_tracy::location!("thin call: barriers"),
+        CLEAR_RTV | CLEAR_DSV => larp_tracy::location!("thin call: clears"),
+        VIEWPORTS | SCISSORS => larp_tracy::location!("thin call: viewports and scissors"),
+        RESET | CLOSE => larp_tracy::location!("thin call: reset or close"),
+        _ => larp_tracy::location!("thin call: other"),
+    };
+    larp_tracy::Zone::at(location)
 }
